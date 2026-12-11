@@ -36,6 +36,7 @@ export function AppLayout() {
           <NavLink to="/practice">Ôn tập</NavLink>
           <NavLink to="/tips">Mẹo</NavLink>
           <NavLink to="/mo-phong">Mô phỏng</NavLink>
+          <NavLink to="/sa-hinh">Sa hình 3D</NavLink>
           <NavLink to="/history">Lịch sử</NavLink>
           {user.is_staff && <NavLink to="/quan-tri">Quản trị</NavLink>}
         </nav>

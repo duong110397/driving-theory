@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react'
 import { Navigate, Route, Routes } from 'react-router'
 import { RequireAuth } from './auth/RequireAuth'
 import { RequireStaff } from './auth/RequireStaff'
@@ -13,6 +14,9 @@ import { RegisterPage } from './pages/RegisterPage'
 import { SimulatorPage } from './pages/SimulatorPage'
 import { TipsPage } from './pages/TipsPage'
 
+// three.js is large: load the 3D course only when it is opened.
+const CoursePage = lazy(() => import('./pages/CoursePage').then((m) => ({ default: m.CoursePage })))
+
 function App() {
   return (
     <Routes>
@@ -24,6 +28,14 @@ function App() {
           <Route path="/practice/:chapter?" element={<PracticePage />} />
           <Route path="/tips" element={<TipsPage />} />
           <Route path="/mo-phong" element={<SimulatorPage />} />
+          <Route
+            path="/sa-hinh"
+            element={
+              <Suspense fallback={<p className="sim muted">Đang tải sa hình 3D…</p>}>
+                <CoursePage />
+              </Suspense>
+            }
+          />
           <Route path="/history" element={<HistoryPage />} />
           <Route path="/exams/:id" element={<ExamPage />} />
           <Route element={<RequireStaff />}>
