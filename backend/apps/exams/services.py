@@ -10,6 +10,7 @@ from django.utils import timezone
 
 from apps.questions.models import Option, Question
 
+from .fixed import build_fixed_exams, fixed_exam_count
 from .models import ExamAttempt, ExamItem
 from .rules import EXAM_RULES
 
@@ -31,7 +32,41 @@ class ExamConfigurationError(RuntimeError):
     """The question bank cannot satisfy an exam rule (e.g. dataset not imported)."""
 
 
-def create_attempt(user: AbstractBaseUser, license_class: str) -> ExamAttempt:
+def create_attempt(user: AbstractBaseUser, license_class: str, fixed_exam: int | None = None) -> ExamAttempt:
+    """A random exam drawn by the official structure, or fixed exam number `fixed_exam` of the class."""
+    rule = EXAM_RULES[license_class]
+    if fixed_exam is None:
+        picked = _random_questions(license_class)
+    else:
+        if not 1 <= fixed_exam <= fixed_exam_count(license_class):
+            raise ExamError(f"Hạng {license_class} không có đề số {fixed_exam}.")
+        picked = [(q.question_id, q.critical) for q in build_fixed_exams(license_class)[fixed_exam - 1]]
+
+    # Present in question-number order so the critical question's position gives nothing away.
+    numbers = dict(Question.objects.filter(id__in=[qid for qid, _ in picked]).values_list("id", "number"))
+    picked.sort(key=lambda p: numbers[p[0]])
+
+    now = timezone.now()
+    duration = timedelta(minutes=rule.duration_minutes)
+    with transaction.atomic():
+        attempt = ExamAttempt.objects.create(
+            user=user,
+            license_class=license_class,
+            fixed_exam=fixed_exam,
+            total_questions=len(picked),
+            pass_score=rule.pass_score,
+            duration_seconds=int(duration.total_seconds()),
+            started_at=now,
+            expires_at=now + duration,
+        )
+        ExamItem.objects.bulk_create(
+            ExamItem(attempt=attempt, order=i, question_id=qid, is_critical=critical)
+            for i, (qid, critical) in enumerate(picked, start=1)
+        )
+    return attempt
+
+
+def _random_questions(license_class: str) -> list[tuple[int, bool]]:
     rule = EXAM_RULES[license_class]
     question_set = rule.question_set
     base = Question.objects.filter(question_set.pool())
@@ -49,28 +84,7 @@ def create_attempt(user: AbstractBaseUser, license_class: str) -> ExamAttempt:
                 f"{license_class}: section '{section.label}' needs {section.count} questions, only {len(ids)} available"
             )
         picked.extend((qid, section.critical) for qid in _rng.sample(ids, section.count))
-
-    # Present in question-number order so the critical question's position gives nothing away.
-    numbers = dict(Question.objects.filter(id__in=[qid for qid, _ in picked]).values_list("id", "number"))
-    picked.sort(key=lambda p: numbers[p[0]])
-
-    now = timezone.now()
-    duration = timedelta(minutes=rule.duration_minutes)
-    with transaction.atomic():
-        attempt = ExamAttempt.objects.create(
-            user=user,
-            license_class=license_class,
-            total_questions=rule.total_questions,
-            pass_score=rule.pass_score,
-            duration_seconds=int(duration.total_seconds()),
-            started_at=now,
-            expires_at=now + duration,
-        )
-        ExamItem.objects.bulk_create(
-            ExamItem(attempt=attempt, order=i, question_id=qid, is_critical=critical)
-            for i, (qid, critical) in enumerate(picked, start=1)
-        )
-    return attempt
+    return picked
 
 
 def _accepts_answers(attempt: ExamAttempt) -> bool:

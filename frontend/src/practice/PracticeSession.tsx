@@ -18,6 +18,9 @@ interface Props {
   onReset: () => void
 }
 
+const examDate = (at: number) =>
+  new Date(at).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' })
+
 function toViewItem(q: Question): QuestionViewItem {
   return {
     number: q.number,
@@ -49,14 +52,16 @@ export function PracticeSession({
   const stats = useMemo(() => {
     let answered = 0
     let correct = 0
+    let fromExam = 0
     for (const q of questions) {
       const r = progress.answers[q.number]
       if (r) {
         answered++
         if (r.correct) correct++
+        if (r.fromExam) fromExam++
       }
     }
-    return { answered, correct, wrong: answered - correct }
+    return { answered, correct, wrong: answered - correct, fromExam }
   }, [questions, progress])
 
   const goTo = useCallback(
@@ -119,6 +124,9 @@ export function PracticeSession({
             ) : (
               <span className="is-wrong">Chưa đúng. Đáp án đúng là {item.correct_position}.</span>
             ))}
+          {record?.fromExam && record.at !== undefined && (
+            <span className="practice-source muted"> Bạn đã trả lời câu này trong bài thi ngày {examDate(record.at)}.</span>
+          )}
         </p>
         <QuestionTips key={`tips-${question.number}`} tips={tipsByQuestion.get(question.number) ?? []} />
         <div className="exam-nav">
@@ -138,10 +146,15 @@ export function PracticeSession({
           <span className="is-right">{stats.correct} đúng</span>
           <span className="is-wrong">{stats.wrong} sai</span>
         </p>
+        {stats.fromExam > 0 && (
+          <p className="practice-stats-note muted">
+            <span className="qcell-dot" aria-hidden="true" /> {stats.fromExam} câu đã làm trong bài thi
+          </p>
+        )}
         <ol className="qgrid">
           {questions.map((q, i) => {
             const r = progress.answers[q.number]
-            const status = r ? (r.correct ? 'đúng' : 'sai') : 'chưa làm'
+            const status = r ? `${r.correct ? 'đúng' : 'sai'}${r.fromExam ? ' trong bài thi' : ''}` : 'chưa làm'
             return (
               <li key={q.number}>
                 <button
@@ -149,6 +162,7 @@ export function PracticeSession({
                   className={[
                     'qcell',
                     r && (r.correct ? 'is-correct' : 'is-wrong'),
+                    r?.fromExam && 'is-from-exam',
                     i === index && 'is-current',
                   ]
                     .filter(Boolean)

@@ -16,7 +16,10 @@ export function ExamHistoryList({ exams, linkToExam = true }: Props) {
         <li key={e.id}>
           <Row to={linkToExam ? `/exams/${e.id}` : null}>
             <span className="class-code">{e.license_class}</span>
-            <span className="history-date">{formatDateTime(e.started_at)}</span>
+            <span className="history-date">
+              {formatDateTime(e.started_at)}
+              {e.fixed_exam !== null && <span className="fixed-tag">Đề {e.fixed_exam}</span>}
+            </span>
             {e.status === 'submitted' ? (
               <>
                 <span className="history-score">

@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Navigate, useParams, useSearchParams } from 'react-router'
+import { examsApi } from '../api/exams'
 import { questionsApi, type Chapter, type Question } from '../api/questions'
 import { tipsApi, type Tip } from '../api/tips'
 import { useAuth } from '../auth/AuthContext'
 import { ChapterTabs } from '../practice/ChapterTabs'
 import { PracticeSession } from '../practice/PracticeSession'
+import type { ExamAnswerRecord } from '../practice/progress'
 import { usePracticeProgress } from '../practice/usePracticeProgress'
 
 type Load<T> = { kind: 'loading' } | { kind: 'ok'; data: T } | { kind: 'error'; message: string }
@@ -15,7 +17,27 @@ const errorMessage = (err: unknown) => (err instanceof Error ? err.message : Str
 export function PracticePage() {
   const { state } = useAuth()
   const userId = state.status === 'authenticated' ? state.user.id : 0
-  const { progress, chapterProgress, answer, visit, resetChapter } = usePracticeProgress(userId)
+  const [examAnswers, setExamAnswers] = useState<ExamAnswerRecord[]>([])
+  const { progress, chapterProgress, answer, visit, resetChapter } = usePracticeProgress(userId, examAnswers)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    examsApi
+      .answered(controller.signal)
+      .then((rows) =>
+        setExamAnswers(
+          rows.map(({ question, chapter, position, correct, answered_at }) => ({
+            question,
+            chapter,
+            position,
+            correct,
+            at: Date.parse(answered_at),
+          })),
+        ),
+      )
+      .catch(() => setExamAnswers([])) // optional: practice still works on its own progress
+    return () => controller.abort()
+  }, [userId])
 
   const params = useParams()
   const [searchParams, setSearchParams] = useSearchParams()

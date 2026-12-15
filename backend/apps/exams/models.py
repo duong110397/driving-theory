@@ -18,6 +18,8 @@ class ExamAttempt(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="exam_attempts")
     license_class = models.CharField(max_length=4, choices=LicenseClass.choices)
+    # Number of the fixed exam ("Đề 5") this attempt was taken from; null for a random exam.
+    fixed_exam = models.PositiveSmallIntegerField(null=True, blank=True)
     # Rule values are snapshotted so history stays correct if regulations change.
     total_questions = models.PositiveSmallIntegerField()
     pass_score = models.PositiveSmallIntegerField()

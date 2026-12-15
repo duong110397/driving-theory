@@ -1,19 +1,66 @@
 import { useEffect, useState } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { Link, useLocation, useNavigate } from 'react-router'
 import { ApiError } from '../api/client'
-import { examsApi, LICENSE_DESCRIPTIONS, LICENSE_GROUPS, type ExamRule, type ExamSummary } from '../api/exams'
+import { examsApi, LICENSE_DESCRIPTIONS, LICENSE_GROUPS, type ExamRule, type ExamSummary, type FixedExam } from '../api/exams'
 import { ExamHistoryList } from '../components/ExamHistoryList'
+import { FixedExamAttempts } from '../components/FixedExamAttempts'
 
 type Load<T> = { kind: 'loading' } | { kind: 'ok'; data: T } | { kind: 'error'; message: string }
+type Mode = 'random' | 'fixed'
+
+/** Navigation state that reopens the fixed-exam list of a class with an exam picked (from a result page). */
+export interface FixedExamReturn {
+  licenseClass: string
+  fixedExam: number
+}
+
+function isFixedExamReturn(state: unknown): state is FixedExamReturn {
+  if (typeof state !== 'object' || state === null) return false
+  const { licenseClass, fixedExam } = state as Record<string, unknown>
+  return typeof licenseClass === 'string' && licenseClass in LICENSE_DESCRIPTIONS && Number.isInteger(fixedExam)
+}
+
+function fixedStatus(e: FixedExam): { className: string; label: string } {
+  if (e.attempts === 0) return { className: '', label: 'chưa làm' }
+  const summary = `đã thi ${e.attempts} lần, cao nhất ${e.best_score}/${e.total_questions}`
+  return e.last_passed
+    ? { className: 'is-pass', label: `lần gần nhất đạt, ${summary}` }
+    : { className: 'is-fail', label: `lần gần nhất chưa đạt, ${summary}` }
+}
 
 export function HomePage() {
   const navigate = useNavigate()
+  const location = useLocation()
+  const [back] = useState(() => (isFixedExamReturn(location.state) ? location.state : null))
   const [rules, setRules] = useState<Load<Record<string, ExamRule>>>({ kind: 'loading' })
   const [recent, setRecent] = useState<ExamSummary[]>([])
   const [inProgress, setInProgress] = useState<ExamSummary | null>(null)
-  const [selected, setSelected] = useState<string>('B')
+  const [selected, setSelected] = useState<string>(back?.licenseClass ?? 'B')
   const [starting, setStarting] = useState(false)
   const [startError, setStartError] = useState<string | null>(null)
+  const [mode, setMode] = useState<Mode>(back ? 'fixed' : 'random')
+  const [fixed, setFixed] = useState<{ licenseClass: string; exams: Load<FixedExam[]> } | null>(null)
+  const [fixedNumber, setFixedNumber] = useState(back?.fixedExam ?? 1)
+
+  const hasFixed = rules.kind === 'ok' && (rules.data[selected]?.fixed_exams ?? 0) > 0
+  // Classes without fixed exams always start a random one.
+  const effectiveMode: Mode = hasFixed ? mode : 'random'
+
+  useEffect(() => {
+    if (effectiveMode !== 'fixed') return
+    const controller = new AbortController()
+    examsApi
+      .fixed(selected, controller.signal)
+      .then((exams) => setFixed({ licenseClass: selected, exams: { kind: 'ok', data: exams } }))
+      .catch((err: unknown) => {
+        if (controller.signal.aborted) return
+        setFixed({
+          licenseClass: selected,
+          exams: { kind: 'error', message: err instanceof Error ? err.message : String(err) },
+        })
+      })
+    return () => controller.abort()
+  }, [effectiveMode, selected])
 
   useEffect(() => {
     examsApi
@@ -36,7 +83,7 @@ export function HomePage() {
     setStarting(true)
     setStartError(null)
     try {
-      const exam = await examsApi.create(selected)
+      const exam = await examsApi.create(selected, effectiveMode === 'fixed' ? fixedNumber : null)
       navigate(`/exams/${exam.id}`)
     } catch (err) {
       setStartError(
@@ -57,6 +104,11 @@ export function HomePage() {
     )
   }
   const rule = rules.data[selected]
+  const fixedExams: Load<FixedExam[]> =
+    fixed && fixed.licenseClass === selected ? fixed.exams : { kind: 'loading' }
+  const pickedFixed = fixedExams.kind === 'ok' ? fixedExams.data.find((e) => e.number === fixedNumber) : undefined
+  const startLabel =
+    effectiveMode === 'fixed' ? `Bắt đầu đề ${fixedNumber} hạng ${selected}` : `Bắt đầu thi hạng ${selected}`
 
   return (
     <main className="page home">
@@ -64,7 +116,7 @@ export function HomePage() {
         <h1>Thi thử lý thuyết</h1>
         <p className="lede">
           Đề được bốc ngẫu nhiên từ bộ 600 câu hỏi theo đúng cấu trúc của Cục Cảnh sát giao thông, chấm điểm như ở
-          phòng thi.
+          phòng thi. Hạng C1 có thêm bộ 20 đề cố định phủ đủ 600 câu, để bạn ôn lần lượt từng đề.
         </p>
       </div>
 
@@ -96,7 +148,10 @@ export function HomePage() {
                       name="license_class"
                       value={cls}
                       checked={selected === cls}
-                      onChange={() => setSelected(cls)}
+                      onChange={() => {
+                        setSelected(cls)
+                        setFixedNumber(1)
+                      }}
                     />
                     <span className="class-code">{cls}</span>
                     <span className="class-desc">{LICENSE_DESCRIPTIONS[cls]}</span>
@@ -108,9 +163,7 @@ export function HomePage() {
           {/* Small screens: the start panel sits below all classes, so keep a start bar in reach */}
           <div className="mobile-start">
             <button type="button" className="btn btn-primary btn-block" onClick={start} disabled={starting}>
-              {starting
-                ? 'Đang tạo đề…'
-                : `Bắt đầu thi hạng ${selected} (${rule.total_questions} câu, ${rule.duration_minutes} phút)`}
+              {starting ? 'Đang tạo đề…' : `${startLabel} (${rule.total_questions} câu, ${rule.duration_minutes} phút)`}
             </button>
           </div>
         </section>
@@ -135,25 +188,93 @@ export function HomePage() {
               </dd>
             </div>
           </dl>
-          <ul className="structure">
-            {rule.sections.map((s) => (
-              <li key={s.label}>
-                <span>{s.label}</span>
-                <span className="structure-count">{s.count}</span>
-              </li>
-            ))}
-          </ul>
-          <p className="note">
-            Đề có 1 câu điểm liệt. Trả lời sai câu này là không đạt, dù đủ số câu đúng. Hết giờ, bài được tự động nộp.
-          </p>
+          {hasFixed && (
+            <div className="mode-switch" role="radiogroup" aria-label="Loại đề">
+              {(
+                [
+                  ['random', 'Đề ngẫu nhiên'],
+                  ['fixed', `Bộ ${rule.fixed_exams} đề cố định`],
+                ] as const
+              ).map(([value, label]) => (
+                <label key={value} className="mode-option">
+                  <input
+                    type="radio"
+                    name="exam_mode"
+                    value={value}
+                    checked={effectiveMode === value}
+                    onChange={() => setMode(value)}
+                  />
+                  <span>{label}</span>
+                </label>
+              ))}
+            </div>
+          )}
+          {effectiveMode === 'random' ? (
+            <>
+              <ul className="structure">
+                {rule.sections.map((s) => (
+                  <li key={s.label}>
+                    <span>{s.label}</span>
+                    <span className="structure-count">{s.count}</span>
+                  </li>
+                ))}
+              </ul>
+              <p className="note">
+                Đề có 1 câu điểm liệt. Trả lời sai câu này là không đạt, dù đủ số câu đúng. Hết giờ, bài được tự động
+                nộp.
+              </p>
+            </>
+          ) : (
+            <>
+              {fixedExams.kind === 'loading' && <p className="note">Đang tải bộ đề…</p>}
+              {fixedExams.kind === 'error' && (
+                <p className="error" role="alert">
+                  Không tải được bộ đề: {fixedExams.message}
+                </p>
+              )}
+              {fixedExams.kind === 'ok' && (
+                <div className="fixed-grid" role="radiogroup" aria-label="Chọn đề">
+                  {fixedExams.data.map((e) => {
+                    const status = fixedStatus(e)
+                    return (
+                      <label key={e.number} className={`fixed-tile ${status.className}`} title={`Đề ${e.number}: ${status.label}`}>
+                        <input
+                          type="radio"
+                          name="fixed_exam"
+                          value={e.number}
+                          checked={fixedNumber === e.number}
+                          onChange={() => setFixedNumber(e.number)}
+                          aria-label={`Đề ${e.number}, ${status.label}`}
+                        />
+                        {e.number}
+                        {e.attempts > 0 && (
+                          <span className="fixed-tile-count" aria-hidden="true">
+                            {e.attempts}
+                          </span>
+                        )}
+                      </label>
+                    )
+                  })}
+                </div>
+              )}
+              <p className="note">
+                {pickedFixed
+                  ? `Đề ${pickedFixed.number}: ${fixedStatus(pickedFixed).label}. `
+                  : ''}
+                {rule.fixed_exams} đề cộng lại phủ đủ bộ câu hỏi; mỗi đề có {pickedFixed?.critical_count ?? 3} câu điểm liệt (nhiều hơn đề thật
+                để phủ hết bộ), sai một câu là không đạt.
+              </p>
+            </>
+          )}
           {startError && (
             <p className="error" role="alert">
               {startError}
             </p>
           )}
           <button type="button" className="btn btn-primary btn-block" onClick={start} disabled={starting}>
-            {starting ? 'Đang tạo đề…' : `Bắt đầu thi hạng ${selected}`}
+            {starting ? 'Đang tạo đề…' : startLabel}
           </button>
+          {effectiveMode === 'fixed' && <FixedExamAttempts licenseClass={selected} fixedExam={fixedNumber} />}
         </aside>
       </div>
 

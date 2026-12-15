@@ -1036,6 +1036,31 @@ input:not([type='radio']) {
   border-color: var(--stop-red);
   color: var(--stop-red);
 }
+/* Answered in an exam rather than in practice: same colours, plus a small corner dot. */
+.qcell.is-from-exam {
+  position: relative;
+}
+.qcell.is-from-exam::after,
+.qcell-dot {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--sign-blue);
+}
+.qcell.is-from-exam::after {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+}
+.qcell-dot {
+  display: inline-block;
+  vertical-align: middle;
+}
+.practice-stats-note {
+  margin: 0;
+  font-size: 0.85rem;
+}
 
 /* ---------- tips ---------- */
 
@@ -1860,4 +1885,170 @@ kbd {
   .course .sim-hud {
     max-width: none;
   }
+}
+
+/* ---------- fixed exams (bộ đề cố định) ---------- */
+
+.mode-switch {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 4px;
+  margin: 0 0 1rem;
+  border-radius: var(--radius-s);
+  background: rgba(0, 0, 0, 0.2);
+}
+.mode-option {
+  position: relative;
+  cursor: pointer;
+}
+.mode-option input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.mode-option span {
+  display: block;
+  padding: 0.4rem 0.5rem;
+  border-radius: 4px;
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-align: center;
+}
+.mode-option:has(input:checked) span {
+  background: #fff;
+  color: var(--sign-blue);
+}
+.mode-option:has(input:focus-visible) span,
+.fixed-tile:has(input:focus-visible) {
+  outline: 3px solid var(--amber);
+  outline-offset: 1px;
+}
+.fixed-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
+  margin: 0 0 1rem;
+}
+.fixed-tile {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 2.4rem;
+  border: 2px solid rgba(255, 255, 255, 0.45);
+  border-radius: var(--radius-s);
+  font: 600 1.125rem/1 var(--font-display);
+  cursor: pointer;
+}
+.fixed-tile input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+/* Passed: green plate; attempted but not passed: red border */
+.fixed-tile.is-pass {
+  background: var(--go-green);
+  border-color: var(--go-green);
+}
+.fixed-tile.is-fail {
+  border-color: #ff8a8a;
+  background: rgba(200, 16, 46, 0.35);
+}
+.fixed-tile:has(input:checked) {
+  background: #fff;
+  border-color: #fff;
+  color: var(--sign-blue);
+}
+.fixed-tile:hover {
+  border-color: #fff;
+}
+.fixed-tag {
+  display: inline-block;
+  margin-left: 0.5rem;
+  padding: 0.05rem 0.5rem;
+  border-radius: 999px;
+  background: var(--sign-blue-tint);
+  color: var(--sign-blue);
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+/* Attempt count in the corner of a fixed-exam tile */
+.fixed-tile-count {
+  position: absolute;
+  top: -7px;
+  right: -7px;
+  min-width: 1.15rem;
+  height: 1.15rem;
+  padding: 0 0.25rem;
+  border-radius: 999px;
+  background: var(--amber);
+  color: #111111;
+  font: 700 0.6875rem/1.15rem var(--font-body);
+  text-align: center;
+}
+
+/* Attempts at the picked fixed exam, inside the blue start panel */
+.attempts {
+  margin-top: 1.25rem;
+  padding-top: 1rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.3);
+}
+.attempts h3 {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0 0 0.5rem;
+  font-size: 1rem;
+  color: #fff;
+}
+.attempts-count {
+  padding: 0 0.45rem;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.2);
+  font-size: 0.8125rem;
+}
+.attempts-empty {
+  margin: 0;
+  font-size: 0.875rem;
+  opacity: 0.85;
+}
+.attempts-empty a {
+  color: #fff;
+}
+.attempts-list {
+  display: grid;
+  gap: 4px;
+  max-height: 260px;
+  margin: 0 0 0.5rem;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.attempt-row {
+  display: grid;
+  grid-template-columns: auto 1fr auto auto;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.4rem 0.55rem;
+  border-radius: var(--radius-s);
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+  font-size: 0.8125rem;
+  text-decoration: none;
+}
+.attempt-row:hover {
+  background: rgba(255, 255, 255, 0.2);
+}
+.attempt-no {
+  font-weight: 700;
+}
+.attempt-date {
+  opacity: 0.85;
+}
+.attempt-score {
+  font: 600 1rem/1 var(--font-display);
+}
+.attempt-row .verdict-chip {
+  font-size: 0.6875rem;
 }

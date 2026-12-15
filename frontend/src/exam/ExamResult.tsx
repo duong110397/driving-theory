@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { examsApi, type Exam } from '../api/exams'
 import { formatDateTime } from '../lib/format'
+import type { FixedExamReturn } from '../pages/HomePage'
 import { QuestionView } from './QuestionView'
 
 type Filter = 'all' | 'wrong' | 'critical'
@@ -13,7 +14,8 @@ export function ExamResult({ exam }: { exam: Exam }) {
   const [retryError, setRetryError] = useState<string | null>(null)
 
   const wrong = exam.items.filter((i) => !i.is_correct)
-  const criticalIndex = exam.items.findIndex((i) => i.is_critical)
+  const failedCritical = exam.items.flatMap((item, i) => (item.is_critical && !item.is_correct ? [i + 1] : []))
+  const examName = exam.fixed_exam !== null ? `đề ${exam.fixed_exam} hạng ${exam.license_class}` : `hạng ${exam.license_class}`
   const unanswered = exam.items.filter((i) => i.selected_position == null).length
 
   const shown = useMemo(
@@ -28,7 +30,7 @@ export function ExamResult({ exam }: { exam: Exam }) {
     setRetrying(true)
     setRetryError(null)
     try {
-      const next = await examsApi.create(exam.license_class)
+      const next = await examsApi.create(exam.license_class, exam.fixed_exam)
       navigate(`/exams/${next.id}`)
     } catch {
       setRetryError('Không tạo được đề mới. Thử lại sau ít phút.')
@@ -38,7 +40,7 @@ export function ExamResult({ exam }: { exam: Exam }) {
 
   let reason: string
   if (exam.failed_critical) {
-    reason = `Bạn trả lời sai câu điểm liệt (câu ${criticalIndex + 1}). Sai câu này là không đạt, bất kể số câu đúng.`
+    reason = `Bạn trả lời sai câu điểm liệt (câu ${failedCritical.join(', ')}). Sai câu điểm liệt là không đạt, bất kể số câu đúng.`
   } else if (exam.passed) {
     reason = `Bạn trả lời đúng ${exam.score} câu, yêu cầu tối thiểu ${exam.pass_score} câu.`
   } else {
@@ -59,14 +61,24 @@ export function ExamResult({ exam }: { exam: Exam }) {
           </p>
           <p>{reason}</p>
           <p className="muted">
-            Hạng {exam.license_class}, thi lúc {formatDateTime(exam.started_at)}
+            Hạng {exam.license_class}
+            {exam.fixed_exam !== null && `, đề số ${exam.fixed_exam}`}, thi lúc {formatDateTime(exam.started_at)}
             {unanswered > 0 && `, bỏ trống ${unanswered} câu`}
           </p>
         </div>
         <div className="verdict-actions">
           <button type="button" className="btn btn-primary" onClick={retry} disabled={retrying}>
-            {retrying ? 'Đang tạo đề…' : `Thi lại hạng ${exam.license_class}`}
+            {retrying ? 'Đang tạo đề…' : `Thi lại ${examName}`}
           </button>
+          {exam.fixed_exam !== null && (
+            <Link
+              to="/"
+              state={{ licenseClass: exam.license_class, fixedExam: exam.fixed_exam } satisfies FixedExamReturn}
+              className="btn btn-quiet"
+            >
+              Về danh sách đề
+            </Link>
+          )}
           <Link to="/" className="btn btn-quiet">
             Chọn hạng khác
           </Link>

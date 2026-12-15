@@ -97,6 +97,7 @@ export function ExamRunner({ exam, onFinished }: Props) {
       <div className="exam-bar">
         <div className="exam-bar-info">
           <span className="class-code">{exam.license_class}</span>
+          {exam.fixed_exam !== null && <span className="fixed-tag">Đề {exam.fixed_exam}</span>}
           <span>
             Đã làm <strong>{answeredCount}</strong>/{total}
           </span>

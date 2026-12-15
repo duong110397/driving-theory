@@ -1,6 +1,7 @@
 from django.utils import timezone
 from rest_framework import serializers
 
+from .fixed import fixed_exam_count
 from .models import ExamAttempt, ExamItem
 from .rules import EXAM_RULES, LicenseClass
 
@@ -11,6 +12,7 @@ class ExamRuleSerializer(serializers.Serializer):
     duration_minutes = serializers.IntegerField()
     pass_score = serializers.IntegerField()
     sections = serializers.ListField(child=serializers.DictField())
+    fixed_exams = serializers.IntegerField(help_text="Số đề cố định của hạng; 0 nếu chỉ có đề ngẫu nhiên.")
 
     @staticmethod
     def all_rules() -> list[dict]:
@@ -21,6 +23,7 @@ class ExamRuleSerializer(serializers.Serializer):
                 "duration_minutes": rule.duration_minutes,
                 "pass_score": rule.pass_score,
                 "sections": [{"label": s.label, "count": s.count} for s in rule.sections],
+                "fixed_exams": fixed_exam_count(cls),
             }
             for cls, rule in EXAM_RULES.items()
         ]
@@ -28,6 +31,26 @@ class ExamRuleSerializer(serializers.Serializer):
 
 class ExamCreateSerializer(serializers.Serializer):
     license_class = serializers.ChoiceField(choices=LicenseClass.choices)
+    fixed_exam = serializers.IntegerField(
+        min_value=1, required=False, allow_null=True, default=None, help_text="Số đề cố định; bỏ trống = đề ngẫu nhiên."
+    )
+
+    def validate(self, attrs: dict) -> dict:
+        number = attrs.get("fixed_exam")
+        if number is not None and number > fixed_exam_count(attrs["license_class"]):
+            raise serializers.ValidationError({"fixed_exam": f"Hạng {attrs['license_class']} không có đề số {number}."})
+        return attrs
+
+
+class FixedExamQuerySerializer(serializers.Serializer):
+    license_class = serializers.ChoiceField(choices=LicenseClass.choices)
+
+
+class ExamListFilterSerializer(serializers.Serializer):
+    """Optional filters for the history list, e.g. every attempt at fixed exam 5 of C1."""
+
+    license_class = serializers.ChoiceField(choices=LicenseClass.choices, required=False)
+    fixed_exam = serializers.IntegerField(min_value=1, required=False)
 
 
 class AnswerSerializer(serializers.Serializer):
@@ -82,7 +105,7 @@ class ExamAttemptSummarySerializer(serializers.ModelSerializer):
     class Meta:
         model = ExamAttempt
         fields = [
-            "id", "license_class", "status", "total_questions", "pass_score", "duration_seconds",
+            "id", "license_class", "fixed_exam", "status", "total_questions", "pass_score", "duration_seconds",
             "started_at", "expires_at", "submitted_at", "score", "failed_critical", "passed",
         ]
         read_only_fields = fields

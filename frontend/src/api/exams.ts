@@ -6,6 +6,18 @@ export interface ExamRule {
   duration_minutes: number
   pass_score: number
   sections: { label: string; count: number }[]
+  /** Number of fixed exams ("Đề 1"…) of the class; 0 when it only has random exams. */
+  fixed_exams: number
+}
+
+/** A fixed exam of a class, with the current user's results on it. */
+export interface FixedExam {
+  number: number
+  total_questions: number
+  critical_count: number
+  attempts: number
+  best_score: number | null
+  last_passed: boolean | null
 }
 
 export interface ExamOption {
@@ -32,6 +44,8 @@ export type ExamStatus = 'in_progress' | 'submitted'
 export interface ExamSummary {
   id: string
   license_class: string
+  /** Fixed exam number, or null for a random exam. */
+  fixed_exam: number | null
   status: ExamStatus
   total_questions: number
   pass_score: number
@@ -58,11 +72,30 @@ export interface Page<T> {
 
 export type Answers = Record<number, number | null>
 
+/** The user's latest answer to a question across all submitted exams. */
+export interface ExamAnswer {
+  question: number
+  chapter: number
+  position: number
+  correct: boolean
+  answered_at: string
+}
+
 export const examsApi = {
   rules: () => apiGet<ExamRule[]>('/exams/rules/'),
-  list: (page = 1) => apiGet<Page<ExamSummary>>(`/exams/?page=${page}`),
+  /** The user's history, newest first; optionally only one class and/or one fixed exam. */
+  list: (page = 1, filters: { license_class?: string; fixed_exam?: number } = {}, signal?: AbortSignal) => {
+    const params = new URLSearchParams({ page: String(page) })
+    for (const [name, value] of Object.entries(filters)) if (value !== undefined) params.set(name, String(value))
+    return apiGet<Page<ExamSummary>>(`/exams/?${params}`, signal)
+  },
+  answered: (signal?: AbortSignal) => apiGet<ExamAnswer[]>('/exams/answered/', signal),
   get: (id: string, signal?: AbortSignal) => apiGet<Exam>(`/exams/${encodeURIComponent(id)}/`, signal),
-  create: (licenseClass: string) => apiPost<Exam>('/exams/', { license_class: licenseClass }),
+  fixed: (licenseClass: string, signal?: AbortSignal) =>
+    apiGet<FixedExam[]>(`/exams/fixed/?license_class=${encodeURIComponent(licenseClass)}`, signal),
+  /** A random exam, or fixed exam `fixedExam` of the class. */
+  create: (licenseClass: string, fixedExam: number | null = null) =>
+    apiPost<Exam>('/exams/', { license_class: licenseClass, fixed_exam: fixedExam }),
   saveAnswer: (id: string, question: number, position: number | null) =>
     apiRequest<void>('PUT', `/exams/${encodeURIComponent(id)}/answers/`, { body: { question, position } }),
   submit: (id: string, answers: Answers) =>

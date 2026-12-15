@@ -1,5 +1,13 @@
-import { useCallback, useEffect, useState } from 'react'
-import { EMPTY_CHAPTER, loadProgress, saveProgress, type ChapterProgress, type PracticeProgress } from './progress'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import {
+  EMPTY_CHAPTER,
+  loadProgress,
+  saveProgress,
+  withExamAnswers,
+  type ChapterProgress,
+  type ExamAnswerRecord,
+  type PracticeProgress,
+} from './progress'
 
 export interface PracticeProgressApi {
   progress: PracticeProgress
@@ -9,12 +17,15 @@ export interface PracticeProgressApi {
   resetChapter: (chapter: number) => void
 }
 
-export function usePracticeProgress(userId: number): PracticeProgressApi {
-  const [progress, setProgress] = useState<PracticeProgress>(() => loadProgress(userId))
+/** Practice progress from localStorage, with `examAnswers` (kept out of storage) layered on top. */
+export function usePracticeProgress(userId: number, examAnswers: readonly ExamAnswerRecord[]): PracticeProgressApi {
+  const [stored, setProgress] = useState<PracticeProgress>(() => loadProgress(userId))
 
   useEffect(() => {
-    saveProgress(userId, progress)
-  }, [userId, progress])
+    saveProgress(userId, stored)
+  }, [userId, stored])
+
+  const progress = useMemo(() => withExamAnswers(stored, examAnswers), [stored, examAnswers])
 
   const updateChapter = useCallback(
     (chapter: number, update: (current: ChapterProgress) => ChapterProgress, setLast = false) =>
@@ -32,7 +43,10 @@ export function usePracticeProgress(userId: number): PracticeProgressApi {
 
   const answer = useCallback(
     (chapter: number, question: number, position: number, correct: boolean) =>
-      updateChapter(chapter, (c) => ({ ...c, answers: { ...c.answers, [question]: { position, correct } } })),
+      updateChapter(chapter, (c) => ({
+        ...c,
+        answers: { ...c.answers, [question]: { position, correct, at: Date.now() } },
+      })),
     [updateChapter],
   )
 
@@ -50,7 +64,7 @@ export function usePracticeProgress(userId: number): PracticeProgressApi {
   )
 
   const resetChapter = useCallback(
-    (chapter: number) => updateChapter(chapter, () => EMPTY_CHAPTER, true),
+    (chapter: number) => updateChapter(chapter, () => ({ ...EMPTY_CHAPTER, resetAt: Date.now() }), true),
     [updateChapter],
   )
 
